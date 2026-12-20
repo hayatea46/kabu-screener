@@ -1,0 +1,35 @@
+name: edinet-returns
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-xk79m5]
+    paths: [.github/workflows/edinet_returns.yml]
+concurrency:
+  group: edinet-returns
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests pandas yfinance
+      - run: git show origin/data/edinet-financials-v2:financials.csv > financials.csv
+      - run: python edinet_returns.py
+      - name: 結果を保存
+        if: always()
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git checkout --orphan data/edinet-returns
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f returns.csv
+          git commit -m "returns $(date +%F)"
+          git push -f origin data/edinet-returns
