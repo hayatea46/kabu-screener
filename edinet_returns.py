@@ -118,8 +118,15 @@ if __name__ == "__main__":
     print("財務件数:", len(fin))
     tickers = sorted({c + ".T" for c in fin["code"]})
     start = (pd.to_datetime(fin["submit"].min()) - pd.Timedelta(days=60)).strftime("%Y-%m-%d")
-    px = load_prices(tickers + ["1306.T"], start, pd.Timestamp.today().strftime("%Y-%m-%d"))
-    topix = px.pop("1306.T")
+    end = pd.Timestamp.today().strftime("%Y-%m-%d")
+    topix = None
+    for etf in ["1306.T", "1308.T", "1305.T", "1473.T"]:   # TOPIX連動ETF。取れたものを使う
+        t = load_prices([etf], start, end)
+        if etf in t:
+            topix = t[etf]; print("TOPIX代わり:", etf, len(topix), "日"); break
+    if topix is None:
+        sys.exit("TOPIX連動ETFが取得できない")
+    px = load_prices(tickers, start, end)
     df = build(fin, px, topix)
     print("株価つきで判定できた決算:", len(df), "/", len(fin), "(株価なし=上場廃止などで欠落:", len(fin) - len(df), ")")
     out, five = run(df)

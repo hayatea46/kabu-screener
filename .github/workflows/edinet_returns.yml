@@ -28,6 +28,7 @@ jobs:
         run: |
           git config user.name "bot"
           git config user.email "bot@users.noreply.github.com"
+          test -f returns.csv || exit 0
           git checkout --orphan data/edinet-returns
           git rm -rf --cached . >/dev/null 2>&1 || true
           git add -f returns.csv
