@@ -1,0 +1,21 @@
+name: edinet-pilot
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-xk79m5]
+    paths: [edinet_pilot.py, .github/workflows/edinet_pilot.yml]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests pandas yfinance
+      - run: python edinet_pilot.py 2023-06-29 2020-06-26 2018-06-28
+        env:
+          EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
