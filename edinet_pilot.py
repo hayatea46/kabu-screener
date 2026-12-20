@@ -88,6 +88,8 @@ def one(d):
     s1 = pick(rows, SALES, "CurrentYearDuration"); s0 = pick(rows, SALES, "Prior1YearDuration")
     out["sales"], out["sales_prev"] = s1, s0
     out["op"] = pick(rows, OP, "CurrentYearDuration")
+    out["ni"] = pick(rows, NI, "CurrentYearDuration")
+    out["ta"] = pick(rows, ["jppfs_cor:LiabilitiesAndNetAssets", "jpigp_cor:AssetsIFRS"], "CurrentYearInstant")
     out["eqr"] = pick(rows, [EQR], "CurrentYearInstant")
     out["roe"] = pick(rows, [ROE], "CurrentYearDuration")
     if out["roe"] is None:

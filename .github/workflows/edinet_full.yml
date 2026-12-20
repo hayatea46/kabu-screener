@@ -3,7 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/project-thread-xk79m5]
-    paths: [.github/workflows/edinet_full.yml]
+    paths: [.github/workflows/edinet_full.yml, edinet_pilot.py, edinet_full.py]
+concurrency:
+  group: edinet-full
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
