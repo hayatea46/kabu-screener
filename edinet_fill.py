@@ -11,6 +11,7 @@ days = [d.strftime("%Y-%m-%d") for d in pd.bdate_range("2016-12-01", pd.Timestam
 
 
 def lst(day):
+    time.sleep(0.4)
     r = get("documents.json", date=day, type=2)
     if r is None:
         return day, None
@@ -21,7 +22,7 @@ def lst(day):
 
 
 docs, bad = [], []
-with ThreadPoolExecutor(2) as ex:
+with ThreadPoolExecutor(1) as ex:
     for day, res in ex.map(lst, days):
         if res is None:
             bad.append(day); continue

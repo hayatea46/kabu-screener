@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests pandas yfinance
-      - run: git show origin/data/edinet-financials:financials.csv > financials.csv
+      - run: git show origin/data/edinet-financials-v2:financials.csv > financials.csv
       - run: python edinet_fill.py
         env:
           EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
