@@ -1,6 +1,9 @@
 name: edinet-full
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/project-thread-xk79m5]
+    paths: [.github/workflows/edinet_full.yml]
 permissions:
   contents: write
 jobs:

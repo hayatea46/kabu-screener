@@ -1,9 +1,6 @@
 name: edinet-pilot
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-xk79m5]
-    paths: [edinet_pilot.py, .github/workflows/edinet_pilot.yml]
 permissions:
   contents: read
 jobs:
