@@ -14,14 +14,16 @@ def load_prices(tickers, start, end, batch=40):
     「上場廃止などで本当に無い」銘柄(rate limit以外のエラー)は再試行しない。"""
     import time
     import yfinance as yf
+    import yfinance.shared as ysh
     px, gone = {}, set()
     pending = list(tickers)
     for rnd in range(8):
         retry = []
         for i in range(0, len(pending), batch):
             part = pending[i:i + batch]
+            ysh._ERRORS.clear()
             h = yf.download(part, start=start, end=end, progress=False, auto_adjust=False, group_by="ticker", threads=False)
-            errs = getattr(yf.shared, "_ERRORS", {}) or {}
+            errs = dict(ysh._ERRORS)
             limited = 0
             for tk in part:
                 got = False
