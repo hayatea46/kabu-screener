@@ -1,0 +1,37 @@
+name: edinet-fill
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-xk79m5]
+    paths: [.github/workflows/edinet_fill.yml, edinet_fill.py]
+concurrency:
+  group: edinet-fill
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests pandas yfinance
+      - run: git show origin/data/edinet-financials:financials.csv > financials.csv
+      - run: python edinet_fill.py
+        env:
+          EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
+      - name: データ用ブランチに保存
+        if: always()
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git checkout --orphan data/edinet-financials-v2
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f financials.csv
+          git commit -m "financials filled $(date +%F)"
+          git push -f origin data/edinet-financials-v2

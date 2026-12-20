@@ -14,14 +14,15 @@ S = requests.Session()
 
 def get(path, **p):
     p["Subscription-Key"] = KEY
-    for k in range(4):
+    for k in range(7):
         try:
             r = S.get(f"{B}/{path}", params=p, timeout=120)
-            if r.status_code == 200:
+            # 混雑時は HTTP 200 のまま {"statusCode":"429"} が返る → 空と誤認しないよう再試行
+            if r.status_code == 200 and b'"statusCode"' not in r.content[:60]:
                 return r
         except Exception as e:
             err = type(e).__name__
-        time.sleep(2 * (k + 1))
+        time.sleep(4 * (k + 1))
     return None
 
 
