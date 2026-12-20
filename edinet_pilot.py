@@ -50,7 +50,7 @@ def parse(content):
     if not names:
         return None
     rows = {}
-    for ln in z.read(names[0]).decode("utf-16").splitlines()[1:]:
+    for ln in z.read(names[0]).decode("utf-16", "replace").splitlines()[1:]:
         c = ln.split("\t")
         if len(c) < 9:
             continue
@@ -68,16 +68,23 @@ def pick(rows, els, ctx):
 
 
 def one(d):
-    r = get(f"documents/{d['docID']}", type=5)
     out = {"code": d["secCode"][:4], "name": d["filerName"], "submit": d["submitDateTime"][:10], "periodEnd": d.get("periodEnd")}
-    if r is None:
-        out["err"] = "dl"; return out
-    try:
-        rows = parse(r.content)
-    except Exception:
-        rows = None
+    rows = None
+    for k in range(4):
+        r = get(f"documents/{d['docID']}", type=5)
+        if r is None:
+            out["err"] = "dl"; time.sleep(3); continue
+        try:
+            rows = parse(r.content)
+            out.pop("err", None)
+            if rows:
+                break
+            out["err"] = "nocsv"
+        except Exception as e:
+            out["err"] = "parse:" + type(e).__name__ + ":" + r.content[:60].decode("utf-8", "replace").replace(KEY, "***")
+        time.sleep(3)
     if not rows:
-        out["err"] = "parse"; return out
+        return out
     s1 = pick(rows, SALES, "CurrentYearDuration"); s0 = pick(rows, SALES, "Prior1YearDuration")
     out["sales"], out["sales_prev"] = s1, s0
     out["op"] = pick(rows, OP, "CurrentYearDuration")
@@ -108,11 +115,11 @@ def main(dates):
         n = [d for d in res if d.get("docTypeCode") == "120" and d.get("secCode")]
         print(day, "有報(上場):", len(n)); docs += n
     t = time.time()
-    with ThreadPoolExecutor(4) as ex:
+    with ThreadPoolExecutor(2) as ex:
         res = list(ex.map(one, docs))
     print("取得秒:", round(time.time() - t))
     df = pd.DataFrame(res)
-    print("取得失敗:", df.get("err", pd.Series(dtype=str)).value_counts().to_dict())
+    print("取得失敗:", df.get("err", pd.Series(dtype=str)).str[:80].value_counts().head(8).to_dict())
     print("列の埋まり件数:\n", df[["sales", "sales_prev", "op", "eqr", "roe", "shares"]].notna().sum().to_string())
     print("株式数の取得元:", df.get("sh_src", pd.Series(dtype=str)).value_counts().to_dict())
     print("ROEを計算で補った件数:", (df.get("roe_src") == "calc").sum())
