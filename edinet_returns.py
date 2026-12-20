@@ -9,20 +9,39 @@ import pandas as pd
 H6, H12 = 126, 252
 
 
-def load_prices(tickers, start, end):
+def load_prices(tickers, start, end, batch=40):
+    """Yahooの混雑(YFRateLimitError)で空になった銘柄は、待って再試行する。
+    「上場廃止などで本当に無い」銘柄(rate limit以外のエラー)は再試行しない。"""
+    import time
     import yfinance as yf
-    px = {}
-    for i in range(0, len(tickers), 150):
-        part = tickers[i:i + 150]
-        h = yf.download(part, start=start, end=end, progress=False, auto_adjust=False, group_by="ticker", threads=True)
-        for tk in part:
-            try:
-                x = h[tk][["Open", "High", "Low", "Close", "Volume"]].dropna()
-                if len(x) > 30:
-                    px[tk] = x
-            except Exception:
-                pass
-        print("株価", min(i + 150, len(tickers)), "/", len(tickers), "取得済み", len(px), flush=True)
+    px, gone = {}, set()
+    pending = list(tickers)
+    for rnd in range(8):
+        retry = []
+        for i in range(0, len(pending), batch):
+            part = pending[i:i + batch]
+            h = yf.download(part, start=start, end=end, progress=False, auto_adjust=False, group_by="ticker", threads=False)
+            errs = getattr(yf.shared, "_ERRORS", {}) or {}
+            limited = 0
+            for tk in part:
+                got = False
+                try:
+                    x = h[tk][["Open", "High", "Low", "Close", "Volume"]].dropna()
+                    if len(x) > 30:
+                        px[tk] = x; got = True
+                except Exception:
+                    pass
+                if not got:
+                    if "RateLimit" in str(errs.get(tk, "")) or "Too Many" in str(errs.get(tk, "")):
+                        retry.append(tk); limited += 1
+                    else:
+                        gone.add(tk)
+            time.sleep(60 if limited else 1.5)
+        print(f"株価 round{rnd}: 取得済み{len(px)} 無し{len(gone)} 再試行{len(retry)} / 全{len(tickers)}", flush=True)
+        if not retry:
+            break
+        pending = retry
+        time.sleep(120)
     return px
 
 
