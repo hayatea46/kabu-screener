@@ -164,4 +164,5 @@ def main(dates):
     df.to_csv("pilot.csv", index=False)
 
 
-main(sys.argv[1:])
+if __name__ == "__main__":
+    main(sys.argv[1:])

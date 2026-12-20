@@ -1,0 +1,28 @@
+name: edinet-full
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests pandas yfinance
+      - run: python edinet_full.py
+        env:
+          EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
+      - name: データ用ブランチに保存
+        if: always()
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git checkout --orphan data/edinet-financials
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f financials.csv
+          git commit -m "financials $(date +%F)"
+          git push -f origin data/edinet-financials
