@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/project-thread-xk79m5]
-    paths: [.github/workflows/edinet_returns.yml]
+    paths: [.github/workflows/edinet_returns.yml, edinet_returns.py]
 concurrency:
   group: edinet-returns
   cancel-in-progress: true
