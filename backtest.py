@@ -330,6 +330,80 @@ th,td{{border:1px solid #D5DBD9;padding:6px 8px;text-align:right;white-space:now
     (OUT / "backtest.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
 
 
+# ---------- 急騰翌日買いの検証（python backtest.py surge）----------
+SURGE_YEARS = 30
+SURGE_HOLD = {"当日終値": 1, "3営業日後": 4, "5営業日後": 6}   # シグナル日を0として、売る日の終値（買いは翌日=1日目の寄付）
+SURGE_TIERS = {"+5%以上（全体）": (0.05, 9), "+5〜10%": (0.05, 0.10), "+10〜15%": (0.10, 0.15), "+15%以上（ストップ高含む）": (0.15, 9)}
+COST_BASE = 0.003                   # 同日ランダム買い（普通の銘柄）の往復コスト
+COST_SURGE = {"低め0.6%": 0.006, "高め1.2%": 0.012}   # 急騰株の往復コスト（手数料＋寄付のスプレッド・滑り）
+
+
+def surge_stock(args):
+    """1銘柄の全日について、翌朝寄付買いの騰落（当日終値・3日後・5日後）を出す。売買代金の条件を満たす日だけ"""
+    d, code = args
+    o, c, h, l, v = d["Open"], d["Close"], d["High"], d["Low"], d["Volume"]
+    buy = o.shift(-1)
+    turn = (c * v).rolling(20).mean().shift(1)
+    out = pd.DataFrame({"ret": c / c.shift(1) - 1, "gap": buy / c - 1, "code": code,
+                        "stuck": (o.shift(-1) == h.shift(-1)) & (h.shift(-1) == l.shift(-1)) & (l.shift(-1) == c.shift(-1))})
+    for name, k in SURGE_HOLD.items():
+        out[name] = c.shift(-k) / buy - 1
+    out = out[(turn >= MIN_TURNOVER) & out["ret"].notna() & out["当日終値"].notna()]
+    out = out[out["当日終値"].abs() < 0.9]   # データの異常（分割の未反映など）を除く
+    return out
+
+
+def surge_main():
+    names = load_universe()
+    tickers = list(names)
+    random.seed(0)
+    random.shuffle(tickers)
+    data = fetch(tickers[:SAMPLE * 2], period=f"{SURGE_YEARS + 2}y")
+    data = dict(list({t: d for t, d in data.items()
+                      if (d["Close"] * d["Volume"]).iloc[-250:].mean() >= MIN_TURNOVER}.items())[:SAMPLE])
+    print(f"検証対象 {len(data)} 銘柄")
+    with Pool() as p:
+        df = pd.concat(p.map(surge_stock, [(d, t.replace(".T", "")) for t, d in data.items()]))
+    df.index.name = "date"
+    df = df.reset_index()
+    # 指数（日経平均。TOPIX連動ETFは2001年上場で30年に足りないため代用）
+    ix = yf.download("^N225", period=f"{SURGE_YEARS + 2}y", progress=False, auto_adjust=True)
+    ix = ix.droplevel(1, axis=1) if isinstance(ix.columns, pd.MultiIndex) else ix
+    for name, k in SURGE_HOLD.items():
+        df["指数" + name] = df["date"].map(ix["Close"].shift(-k) / ix["Open"].shift(-1) - 1)
+    tradable = df[~df["stuck"]]
+    print(f"張り付きで買えない日（除外）: {int(df['stuck'].sum())}件 / 全{len(df)}件")
+    df = tradable
+    df["half"] = (df["date"].dt.year >= 2013).map({False: "前半2000-12", True: "後半2013-"})
+    df["month"] = df["date"].dt.to_period("M")
+    res = {"銘柄数": len(data), "全日数": len(df), "tiers": {}}
+    sig_all = df[df["ret"] >= 0.05]
+    for tier, (lo, hi) in SURGE_TIERS.items():
+        sig = df[(df["ret"] >= lo) & (df["ret"] < hi)].copy()
+        res["tiers"][tier] = {"件数": len(sig), "寄付ギャップ平均%": round(sig["gap"].mean() * 100, 2), "horizons": {}}
+        for name in SURGE_HOLD:
+            base = df.groupby("date")[name].mean()      # 同じ日に条件なしで買った全銘柄の平均
+            s = sig.dropna(subset=[name]).copy()
+            s["base"] = s["date"].map(base)
+            s["ex"] = s[name] - s["base"]
+            s["rel"] = s[name] - s["指数" + name]
+            m = s.groupby("month")["ex"].mean()
+            t = m.mean() / (m.std() / len(m) ** 0.5) if len(m) > 2 and m.std() > 0 else float("nan")
+            r = {"件数": len(s), "勝率%": round((s[name] > 0).mean() * 100, 1), "平均%": round(s[name].mean() * 100, 2),
+                 "中央値%": round(s[name].median() * 100, 2), "同日ランダム平均%": round(s["base"].mean() * 100, 2),
+                 "超過%": round(s["ex"].mean() * 100, 2), "月単位t値": round(t, 1),
+                 "指数比%": round(s["rel"].mean() * 100, 2),
+                 "前半超過%": round(s[s["half"].str.startswith("前")]["ex"].mean() * 100, 2),
+                 "後半超過%": round(s[s["half"].str.startswith("後")]["ex"].mean() * 100, 2)}
+            for cn, cv in COST_SURGE.items():
+                r["手数料込み平均%（" + cn + "）"] = round((s[name].mean() - cv) * 100, 2)
+                r["手数料込み超過%（" + cn + "）"] = round((s["ex"].mean() - (cv - COST_BASE)) * 100, 2)
+            res["tiers"][tier]["horizons"][name] = r
+            print(tier, name, r)
+    OUT.mkdir(exist_ok=True)
+    (OUT / "surge_result.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def main():
     names = load_universe()
     tickers = list(names)
@@ -353,4 +427,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    surge_main() if sys.argv[1:] == ["surge"] else main()
